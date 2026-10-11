@@ -5,12 +5,12 @@ function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-const CATEGORIES = ["เบิกเงินสด", "ค่าน้ำมัน", "ค่าแรง", "ค่าไฟ", "ค่าซ่อมบำรุง", "ค่าน้ำแข็ง(ซื้อเข้า)", "อื่นๆ"];
+const FALLBACK_CATEGORIES = ["เบิกเงินสด", "ค่าน้ำมัน", "ค่าแรง", "ค่าไฟ", "อื่นๆ"];
 
 const emptyForm = {
   expense_date: todayStr(),
   branch_id: "",
-  category: CATEGORIES[0],
+  category: "",
   description: "",
   amount: "",
   paid_to: "",
@@ -24,6 +24,58 @@ export default function Expenses() {
   const [loading, setLoading] = useState(true);
   const [month, setMonth] = useState(todayStr().slice(0, 7));
   const [branchFilter, setBranchFilter] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [catPanelOpen, setCatPanelOpen] = useState(false);
+  const [newCat, setNewCat] = useState("");
+  const [editingCatId, setEditingCatId] = useState(null);
+  const [editingCatName, setEditingCatName] = useState("");
+
+  async function loadCategories() {
+    const { data, error } = await supabase.from("expense_categories").select("*").order("created_at");
+    if (error || !data) {
+      setCategories(FALLBACK_CATEGORIES.map((name) => ({ id: name, name, fallback: true })));
+    } else {
+      setCategories(data);
+    }
+  }
+
+  async function addCategory(e) {
+    e.preventDefault();
+    const name = newCat.trim();
+    if (!name) return;
+    const { error } = await supabase.from("expense_categories").insert({ name });
+    if (error) {
+      alert(error.code === "23505" ? "มีหมวดหมู่นี้อยู่แล้ว" : "เพิ่มไม่สำเร็จ: " + error.message);
+      return;
+    }
+    setNewCat("");
+    setForm((f) => ({ ...f, category: f.category || name }));
+    loadCategories();
+  }
+
+  async function saveCategoryName(cat) {
+    const name = editingCatName.trim();
+    if (!name || name === cat.name) {
+      setEditingCatId(null);
+      return;
+    }
+    const { error } = await supabase.from("expense_categories").update({ name }).eq("id", cat.id);
+    if (error) {
+      alert("แก้ไขไม่สำเร็จ: " + error.message);
+      return;
+    }
+    // อัปเดตรายการค่าใช้จ่ายเก่าที่ใช้ชื่อหมวดหมู่นี้ให้ตรงกันด้วย
+    await supabase.from("expenses").update({ category: name }).eq("category", cat.name);
+    setEditingCatId(null);
+    loadCategories();
+    loadExpenses();
+  }
+
+  async function removeCategory(cat) {
+    if (!confirm(`ลบหมวดหมู่ "${cat.name}"?\n(รายการค่าใช้จ่ายเก่าที่ใช้หมวดนี้จะยังอยู่ตามเดิม)`)) return;
+    await supabase.from("expense_categories").delete().eq("id", cat.id);
+    loadCategories();
+  }
 
   async function loadBranches() {
     const { data } = await supabase.from("branches").select("id,name").order("name");
@@ -51,7 +103,11 @@ export default function Expenses() {
     setLoading(false);
   }
 
-  useEffect(() => { loadBranches(); }, []);
+  useEffect(() => { loadBranches(); loadCategories(); }, []);
+  useEffect(() => {
+    if (!form.category && categories.length) setForm((f) => ({ ...f, category: categories[0].name }));
+    // eslint-disable-next-line
+  }, [categories]);
   useEffect(() => { loadExpenses(); /* eslint-disable-next-line */ }, [month, branchFilter]);
 
   async function handleSubmit(e) {
@@ -70,7 +126,7 @@ export default function Expenses() {
     } else {
       await supabase.from("expenses").insert(payload);
     }
-    setForm(emptyForm);
+    setForm({ ...emptyForm, category: categories[0]?.name || "" });
     setEditingId(null);
     loadExpenses();
   }
@@ -115,9 +171,17 @@ export default function Expenses() {
           </select>
         </div>
         <div>
-          <label className="field-label">หมวดหมู่</label>
+          <label className="field-label flex items-center justify-between">
+            <span>หมวดหมู่</span>
+            <button type="button" className="text-frost-600 underline text-[12px]" onClick={() => setCatPanelOpen(true)}>
+              + จัดการหมวดหมู่
+            </button>
+          </label>
           <select className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+            {form.category && !categories.some((c) => c.name === form.category) && (
+              <option value={form.category}>{form.category}</option>
+            )}
           </select>
         </div>
         <div>
@@ -196,6 +260,50 @@ export default function Expenses() {
           </tbody>
         </table>
       </div>
+      {catPanelOpen && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="card w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold text-ink-900">จัดการหมวดหมู่ค่าใช้จ่าย</h2>
+              <button className="text-ink-700/50 hover:text-ink-900" onClick={() => setCatPanelOpen(false)}>✕</button>
+            </div>
+
+            <form onSubmit={addCategory} className="flex gap-2 mb-4">
+              <input className="input" placeholder="ชื่อหมวดหมู่ใหม่ เช่น ค่าน้ำประปา" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
+              <button className="btn btn-primary">เพิ่ม</button>
+            </form>
+
+            <ul className="divide-y divide-ink-800/10 max-h-72 overflow-y-auto">
+              {categories.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 py-2">
+                  {editingCatId === c.id ? (
+                    <>
+                      <input className="input" value={editingCatName} onChange={(e) => setEditingCatName(e.target.value)} autoFocus />
+                      <button className="btn btn-primary !px-2 !py-1" onClick={() => saveCategoryName(c)}>บันทึก</button>
+                      <button className="btn btn-ghost !px-2 !py-1" onClick={() => setEditingCatId(null)}>ยกเลิก</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-sm">{c.name}</span>
+                      {!c.fallback && (
+                        <>
+                          <button className="btn btn-ghost !px-2 !py-1" onClick={() => { setEditingCatId(c.id); setEditingCatName(c.name); }}>แก้ไข</button>
+                          <button className="btn btn-danger !px-2 !py-1" onClick={() => removeCategory(c)}>ลบ</button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+              {categories.length === 0 && <li className="py-4 text-center text-sm text-ink-700/50">ยังไม่มีหมวดหมู่</li>}
+            </ul>
+            {categories.some((c) => c.fallback) && (
+              <p className="text-xs text-clay-600 mt-3">ยังไม่ได้สร้างตาราง expense_categories ใน Supabase — รันไฟล์ migration_expense_categories.sql ก่อน จึงจะเพิ่ม/แก้ไขได้</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
