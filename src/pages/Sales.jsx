@@ -21,6 +21,7 @@ export default function Sales() {
   const [branches, setBranches] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [iceTypes, setIceTypes] = useState([]);
+  const [customerPrices, setCustomerPrices] = useState({}); // "cid|iid" -> price
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -29,11 +30,15 @@ export default function Sales() {
   const [branchFilter, setBranchFilter] = useState("");
 
   async function loadMasters() {
-    const [{ data: br }, { data: cu }, { data: it }] = await Promise.all([
+    const [{ data: br }, { data: cu }, { data: it }, { data: cp }] = await Promise.all([
       supabase.from("branches").select("id,name").eq("is_active", true).order("name"),
       supabase.from("customers").select("id,name").order("name"),
       supabase.from("ice_types").select("id,name,unit,default_price,cost_price").eq("is_active", true).order("name"),
+      supabase.from("customer_prices").select("customer_id,ice_type_id,price"),
     ]);
+    const cpMap = {};
+    (cp || []).forEach((r) => (cpMap[`${r.customer_id}|${r.ice_type_id}`] = Number(r.price)));
+    setCustomerPrices(cpMap);
     setBranches(br || []);
     setCustomers(cu || []);
     setIceTypes(it || []);
@@ -70,15 +75,34 @@ export default function Sales() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month, branchFilter]);
 
-  function onIceTypeChange(id) {
-    const it = iceTypes.find((t) => t.id === id);
-    setForm((f) => ({
-      ...f,
-      ice_type_id: id,
-      unit_price: it ? String(it.default_price) : f.unit_price,
-      unit_cost: it ? String(it.cost_price) : f.unit_cost,
-    }));
+  // ราคาที่ควรใช้: ราคาพิเศษของร้าน (ถ้ามี) ไม่งั้นใช้ราคามาตรฐานของประเภทน้ำแข็ง
+  function suggestedPrice(customerId, iceTypeId) {
+    const it = iceTypes.find((t) => t.id === iceTypeId);
+    if (!it) return null;
+    const special = customerId ? customerPrices[`${customerId}|${iceTypeId}`] : undefined;
+    return { price: special !== undefined ? special : Number(it.default_price), cost: Number(it.cost_price), special: special !== undefined };
   }
+
+  function onIceTypeChange(id) {
+    setForm((f) => {
+      const sp = suggestedPrice(f.customer_id, id);
+      return {
+        ...f,
+        ice_type_id: id,
+        unit_price: sp ? String(sp.price) : f.unit_price,
+        unit_cost: sp ? String(sp.cost) : f.unit_cost,
+      };
+    });
+  }
+
+  function onCustomerChange(id) {
+    setForm((f) => {
+      const sp = f.ice_type_id ? suggestedPrice(id, f.ice_type_id) : null;
+      return { ...f, customer_id: id, unit_price: sp ? String(sp.price) : f.unit_price };
+    });
+  }
+
+  const specialNow = form.customer_id && form.ice_type_id && customerPrices[`${form.customer_id}|${form.ice_type_id}`] !== undefined;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -153,7 +177,7 @@ export default function Sales() {
           </div>
           <div>
             <label className="field-label">ลูกค้า/ร้านค้า</label>
-            <select className="input" value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })}>
+            <select className="input" value={form.customer_id} onChange={(e) => onCustomerChange(e.target.value)}>
               <option value="">— ขายหน้าร้าน/ไม่ระบุ —</option>
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -170,7 +194,7 @@ export default function Sales() {
             <input type="number" step="0.01" className="input" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
           </div>
           <div>
-            <label className="field-label">ราคาขาย/หน่วย</label>
+            <label className="field-label">ราคาขาย/หน่วย{specialNow && <span className="ml-1 text-frost-600">(ราคาของร้านนี้)</span>}</label>
             <input type="number" step="0.01" className="input" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} />
           </div>
         </div>

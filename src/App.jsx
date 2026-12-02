@@ -13,6 +13,9 @@ import Customers from "./pages/Customers";
 import Branches from "./pages/Branches";
 import IceTypes from "./pages/IceTypes";
 import Settings from "./pages/Settings";
+import MapPage from "./pages/MapPage";
+import CustomerPrices from "./pages/CustomerPrices";
+import Buckets from "./pages/Buckets";
 
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = loading
@@ -84,6 +87,9 @@ function AuthedApp({ company, sidebarOpen, setSidebarOpen, loadCompany }) {
             <Route path="/reports" element={<Reports />} />
             <Route path="/documents" element={<Documents company={company} />} />
             <Route path="/customers" element={<Customers />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/customer-prices" element={<CustomerPrices />} />
+            <Route path="/buckets" element={<Buckets />} />
             <Route path="/branches" element={<Branches />} />
             <Route path="/ice-types" element={<IceTypes />} />
             <Route path="/settings" element={<Settings company={company} onSaved={loadCompany} />} />

@@ -102,3 +102,6 @@ table.data-table tr:hover td {
 
 ::-webkit-scrollbar { height: 8px; width: 8px; }
 ::-webkit-scrollbar-thumb { background: #C9DCE2; border-radius: 8px; }
+
+/* ให้แผนที่ Leaflet อยู่ใต้เมนู/หน้าต่างป๊อปอัป */
+.leaflet-container { z-index: 0; font-family: inherit; }

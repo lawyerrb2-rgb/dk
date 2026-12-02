@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../supabaseClient";
+import LocationField from "../components/LocationField";
+import { hasCoords } from "../utils/geo";
 
-const empty = { name: "", address: "", phone: "" };
+const empty = { name: "", address: "", phone: "", lat: "", lng: "", delivery_radius_km: "" };
 
 export default function Branches() {
   const [rows, setRows] = useState([]);
@@ -23,10 +25,18 @@ export default function Branches() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name.trim()) return;
+    const payload = {
+      name: form.name,
+      address: form.address,
+      phone: form.phone,
+      lat: form.lat === "" ? null : Number(form.lat),
+      lng: form.lng === "" ? null : Number(form.lng),
+      delivery_radius_km: form.delivery_radius_km === "" ? null : Number(form.delivery_radius_km),
+    };
     if (editingId) {
-      await supabase.from("branches").update(form).eq("id", editingId);
+      await supabase.from("branches").update(payload).eq("id", editingId);
     } else {
-      await supabase.from("branches").insert(form);
+      await supabase.from("branches").insert(payload);
     }
     setForm(empty);
     setEditingId(null);
@@ -35,7 +45,14 @@ export default function Branches() {
 
   function startEdit(row) {
     setEditingId(row.id);
-    setForm({ name: row.name, address: row.address || "", phone: row.phone || "" });
+    setForm({
+      name: row.name,
+      address: row.address || "",
+      phone: row.phone || "",
+      lat: row.lat ?? "",
+      lng: row.lng ?? "",
+      delivery_radius_km: row.delivery_radius_km ?? "",
+    });
   }
 
   async function remove(id) {
@@ -69,6 +86,14 @@ export default function Branches() {
           <label className="field-label">เบอร์โทร</label>
           <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
         </div>
+        <div className="sm:col-span-3 border-t border-ink-800/10 pt-3 space-y-2">
+          <div className="text-sm font-medium text-ink-900">📍 ที่ตั้งสาขา และรัศมีส่งสินค้า</div>
+          <LocationField value={{ lat: form.lat, lng: form.lng }} onChange={(v) => setForm({ ...form, lat: v.lat, lng: v.lng })} />
+          <div className="max-w-[220px]">
+            <label className="field-label">รัศมีส่ง (กม.) — ไม่บังคับ</label>
+            <input type="number" step="0.1" className="input" value={form.delivery_radius_km} onChange={(e) => setForm({ ...form, delivery_radius_km: e.target.value })} placeholder="เช่น 15" />
+          </div>
+        </div>
         <div className="sm:col-span-3 flex gap-2">
           <button className="btn btn-primary">{editingId ? "บันทึกการแก้ไข" : "+ เพิ่มสาขา"}</button>
           {editingId && (
@@ -93,22 +118,24 @@ export default function Branches() {
               <th>ชื่อสาขา</th>
               <th>ที่อยู่</th>
               <th>เบอร์โทร</th>
+              <th>พิกัด/รัศมี</th>
               <th>สถานะ</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={5} className="text-center text-ink-700/50 py-6">กำลังโหลด...</td></tr>
+              <tr><td colSpan={6} className="text-center text-ink-700/50 py-6">กำลังโหลด...</td></tr>
             )}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={5} className="text-center text-ink-700/50 py-6">ยังไม่มีสาขา</td></tr>
+              <tr><td colSpan={6} className="text-center text-ink-700/50 py-6">ยังไม่มีสาขา</td></tr>
             )}
             {rows.map((r) => (
               <tr key={r.id}>
                 <td className="font-medium">{r.name}</td>
                 <td>{r.address}</td>
                 <td>{r.phone}</td>
+                <td>{hasCoords(r) ? `📍 ${r.delivery_radius_km ? r.delivery_radius_km + " กม." : "ไม่กำหนดรัศมี"}` : <span className="text-ink-700/40">ยังไม่ระบุ</span>}</td>
                 <td>
                   <button
                     onClick={() => toggleActive(r)}

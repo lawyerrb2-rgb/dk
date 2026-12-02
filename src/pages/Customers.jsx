@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../supabaseClient";
+import LocationField from "../components/LocationField";
+import { hasCoords } from "../utils/geo";
 
-const empty = { name: "", contact_name: "", phone: "", address: "", tax_id: "", branch_id: "" };
+const empty = { name: "", contact_name: "", phone: "", address: "", tax_id: "", branch_id: "", lat: "", lng: "" };
 
 export default function Customers() {
   const [rows, setRows] = useState([]);
@@ -29,7 +31,12 @@ export default function Customers() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name.trim()) return;
-    const payload = { ...form, branch_id: form.branch_id || null };
+    const payload = {
+      ...form,
+      branch_id: form.branch_id || null,
+      lat: form.lat === "" ? null : Number(form.lat),
+      lng: form.lng === "" ? null : Number(form.lng),
+    };
     if (editingId) {
       await supabase.from("customers").update(payload).eq("id", editingId);
     } else {
@@ -49,6 +56,8 @@ export default function Customers() {
       address: row.address || "",
       tax_id: row.tax_id || "",
       branch_id: row.branch_id || "",
+      lat: row.lat ?? "",
+      lng: row.lng ?? "",
     });
   }
 
@@ -98,6 +107,10 @@ export default function Customers() {
             ))}
           </select>
         </div>
+        <div className="sm:col-span-3 border-t border-ink-800/10 pt-3">
+          <div className="text-sm font-medium text-ink-900 mb-2">📍 พิกัดร้าน (สำหรับแผนที่/เส้นทางส่ง)</div>
+          <LocationField value={{ lat: form.lat, lng: form.lng }} onChange={(v) => setForm({ ...form, lat: v.lat, lng: v.lng })} />
+        </div>
         <div className="sm:col-span-3 flex gap-2">
           <button className="btn btn-primary">{editingId ? "บันทึกการแก้ไข" : "+ เพิ่มลูกค้า"}</button>
           {editingId && (
@@ -123,13 +136,14 @@ export default function Customers() {
               <th>ผู้ติดต่อ</th>
               <th>เบอร์โทร</th>
               <th>สาขาประจำ</th>
+              <th>พิกัด</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={5} className="text-center text-ink-700/50 py-6">กำลังโหลด...</td></tr>}
+            {loading && <tr><td colSpan={6} className="text-center text-ink-700/50 py-6">กำลังโหลด...</td></tr>}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={5} className="text-center text-ink-700/50 py-6">ไม่พบข้อมูล</td></tr>
+              <tr><td colSpan={6} className="text-center text-ink-700/50 py-6">ไม่พบข้อมูล</td></tr>
             )}
             {filtered.map((r) => (
               <tr key={r.id}>
@@ -137,6 +151,7 @@ export default function Customers() {
                 <td>{r.contact_name}</td>
                 <td>{r.phone}</td>
                 <td>{branchName(r.branch_id)}</td>
+                <td>{hasCoords(r) ? <a className="text-frost-600 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${r.lat},${r.lng}`}>📍 ดูแผนที่</a> : <span className="text-ink-700/40">ยังไม่ระบุ</span>}</td>
                 <td className="text-right whitespace-nowrap">
                   <button className="btn btn-ghost !px-2 !py-1 mr-1" onClick={() => startEdit(r)}>แก้ไข</button>
                   <button className="btn btn-danger !px-2 !py-1" onClick={() => remove(r.id)}>ลบ</button>
