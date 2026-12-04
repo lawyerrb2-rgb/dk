@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabaseClient";
 
-export const BUCKET_SIZES = [100, 150, 200, 300, 450];
+export const BUCKET_SIZES = [100, 120, 150, 200, 300, 450];
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
